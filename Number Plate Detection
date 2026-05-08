@@ -1,0 +1,56 @@
+import cv2
+from ultralytics import YOLO, solutions
+
+# 1. Load the models 
+# Using a standard segmentation model for cars and a specific one for plates
+model = YOLO("yolo11n-seg.pt") 
+# Note: For actual plate reading, you'd often use a second model specifically trained on plates
+# or use OCR like EasyOCR/PaddleOCR on the cropped car image.
+
+cap = cv2.VideoCapture(r"C:\Users\Steve M Thomas\Downloads\fast motion cars moving on highway.mp4")
+assert cap.isOpened(), "Error reading video file"
+
+w, h, fps = (int(cap.get(x)) for x in (cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT, cv2.CAP_PROP_FPS))
+
+# 2. Define Region of Interest (ROI) for speed calculation
+# This is a line or polygon; when cars cross it, speed is calculated.
+line_points = [(0, 400), (w, 400)] 
+
+# 3. Initialize Speed Estimator
+speed_obj = solutions.SpeedEstimator(
+    show=True,
+    model="yolo11n-seg.pt", # High-performance tracking
+    region=line_points,
+    classes=[2, 7],         # 2 is 'car', 7 is 'truck' in COCO
+)
+
+video_writer = cv2.VideoWriter("speed_detection_output.avi", cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+
+SPEED_LIMIT = 80  # Define your limit here
+
+while cap.isOpened():
+    success, im0 = cap.read()
+    if not success:
+        break
+
+    # Estimate speed and track objects
+    # im0 is updated with speed overlays automatically by the solution
+    im0 = speed_obj.estimate_speed(im0)
+
+    # Logic for speeding cars
+    # speed_obj.trk_history contains tracking IDs and their calculated speeds
+    for track_id, speed in speed_obj.dist_data.items():
+        if speed > SPEED_LIMIT:
+            print(f"Vehicle {track_id} is speeding at {speed} km/h! Triggering Plate Detection...")
+            # Here you would typically:
+            # 1. Crop the vehicle image using its bounding box
+            # 2. Pass crop to a license plate model (LP-YOLO)
+            # 3. Perform OCR
+
+    video_writer.write(im0)
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+video_writer.release()
+cv2.destroyAllWindows()
